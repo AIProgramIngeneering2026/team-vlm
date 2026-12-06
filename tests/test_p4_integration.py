@@ -15,20 +15,25 @@ from test_api import APIHarness, multipart, png
 
 
 class P4IntegrationTests(APIHarness):
-    def test_n40_secret_id_boundary_and_n43_no_listing(self):
+    def test_job_authenticated_owner_reads_and_foreign_owner_is_denied(self):
         responses = [self.request('GET', '/jobs/' + value) for value in ('invalid', 'j_' + 'f' * 32)]
         self.assertEqual([item[0] for item in responses], [404, 404])
         self.assertEqual(responses[0][2], responses[1][2])
         self.assertEqual(self.request('GET', '/jobs')[0], 405)
         _, _, job = self.create()
-        # Capability model: another client KNOWING the id can read it. No owner isolation is claimed.
+        # Harness authenticates Alice. Bob knowing the same id must be denied.
         self.assertEqual(self.request('GET', '/jobs/' + job['id'])[0], 200)
+        status, _, error = self.request('GET', '/jobs/' + job['id'],
+                                       headers={'Authorization': 'Bearer ' + 'b' * 32})
+        self.assertEqual((status, error['code']), (404, 'job_not_found'))
 
     def test_n41_n44_no_arbitrary_state_or_admin_operation(self):
         self.assertEqual(self.create(operations=[{'operation': 'frame', 'status': 'done'}])[0], 422)
         _, _, job = self.create()
         self.wait_done(job['id'])
-        self.assertEqual(self.request('PATCH', '/jobs/' + job['id'], b'{"status":"created"}')[0], 405)
+        # Reject the method without an unread body causing a Windows TCP reset.
+        # Forged status at creation is already tested above.
+        self.assertEqual(self.request('PATCH', '/jobs/' + job['id'])[0], 405)
         self.assertEqual(self.request('POST', '/jobs/' + job['id'] + '/finish')[0], 404)
         self.assertEqual(self.request('POST', '/jobs/' + job['id'] + '/cancel')[0], 409)
         self.assertEqual(self.request('GET', '/health')[2], {'status': 'ok', 'checks': {'database': 'ok', 'storage': 'ok'}})
