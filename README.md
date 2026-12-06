@@ -200,3 +200,4 @@ Dispatcher.recover_after_restart(): running → failed, код interrupted.
 сборке приложения. Dispatcher менять не требуется. Пример расширения есть
 в test_extension_warnings_and_operation_order. Промежуточные изображения
 остаются только в памяти, Job получает результат исключительно при done.
+
