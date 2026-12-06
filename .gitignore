@@ -1,6 +1,5 @@
-__pycache__/
-*.py[cod]
 .venv/
+__pycache__/
+*.pyc
+data/
 *.sqlite3
-.coverage
-htmlcov/

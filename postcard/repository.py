@@ -7,6 +7,7 @@ class JobRepository(Protocol):
     def add(self, job: Job) -> None: ...
     def get(self, job_id: str) -> Job: ...
     def all(self) -> tuple[Job, ...]: ...
+    def mutate(self, job_id: str, action) -> Job: ...
 
 
 class MemoryJobRepository:
@@ -27,3 +28,9 @@ class MemoryJobRepository:
     def all(self):
         with self._lock:
             return tuple(self._jobs.values())
+
+    def mutate(self, job_id, action):
+        with self._lock:
+            job = self._jobs[job_id]
+            action(job)
+            return job
