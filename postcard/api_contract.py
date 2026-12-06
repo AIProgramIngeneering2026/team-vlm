@@ -34,7 +34,7 @@ JOB_SCHEMA = obj({'id': {'type': 'string', 'pattern': ID_PATTERN},
 def contract():
     def response(schema):
         return {'description': 'Response', 'content': {'application/json': {'schema': schema}}}
-    errors = {str(status): response(ERROR_SCHEMA) for status in (400, 404, 405, 408, 409, 410, 411, 413, 422, 500, 503)}
+    errors = {str(status): response(ERROR_SCHEMA) for status in (400, 401, 404, 405, 408, 409, 410, 411, 413, 422, 500, 503)}
     def route(method, success):
         return {method: {'responses': {**errors, **success}}}
     job = response({'$ref': '#/components/schemas/Job'})
@@ -44,7 +44,8 @@ def contract():
         'description': 'First request: 202 + Location. Replay: 200 + Idempotent-Replayed: true, current Job. '
                        'Key TTL: 24 hours. Conflict: 409. JPEG/PNG <=10 MiB, <=25 megapixels; '
                        'operations JSON <=16 KiB, 1..10 items. Content-Length required; chunked upload unsupported. '
-                       'Receive deadline: 30s. No authentication; knowledge of a random Job id grants access.',
+                       'Receive deadline: 30s. Bearer authentication required. Idempotency keys are scoped to owner. '
+                       'Foreign and missing Job ids return the same 404.',
         'parameters': [{'name': 'Idempotency-Key', 'in': 'header', 'required': True,
                         'schema': {'type': 'string', 'pattern': KEY_PATTERN}}],
         'requestBody': {'required': True, 'content': {'multipart/form-data': {'schema': obj({
@@ -57,21 +58,27 @@ def contract():
              '/health': route('get', {'200': response(obj({'status': {'const': 'ok'},
                    'checks': obj({'database': {'const': 'ok'}, 'storage': {'const': 'ok'}})}))})}
     for path in paths:
+        if path.startswith('/jobs'):
+            for method in ('get', 'post'):
+                if method in paths[path]:
+                    paths[path][method]['security'] = [{'bearerAuth': []}]
         if '{jobId}' in path:
             paths[path]['parameters'] = [{'name': 'jobId', 'in': 'path', 'required': True,
                                           'schema': {'type': 'string', 'pattern': ID_PATTERN}}]
     return {'openapi': '3.1.0', 'info': {'title': 'Postcard Service API', 'version': '0.4.0',
             'description': 'p4 implements frame/filter. Other planned tools remain deferred. '
                            'PNG inputs/results are persisted as SQLite BLOBs for atomic publication.'},
-            'paths': paths, 'components': {'schemas': {'Job': JOB_SCHEMA, 'Error': ERROR_SCHEMA}}}
+            'paths': paths, 'components': {
+                'securitySchemes': {'bearerAuth': {'type': 'http', 'scheme': 'bearer'}},
+                'schemas': {'Job': JOB_SCHEMA, 'Error': ERROR_SCHEMA}}}
 
 
 def write_contract():
     text = json.dumps(contract(), ensure_ascii=False, indent=2) + '\n'
     directory = Path(__file__).resolve().parent.parent / 'docs' / 'api'
     # JSON is also valid YAML: keep the established .yaml link working.
-    (directory / 'openapi.yaml').write_text(text, encoding='utf-8')
-    (directory / 'openapi.json').write_text(text, encoding='utf-8')
+    (directory / 'openapi.yaml').write_text(text, encoding='utf-8', newline='\n')
+    (directory / 'openapi.json').write_text(text, encoding='utf-8', newline='\r\n')
 
 
 if __name__ == '__main__':

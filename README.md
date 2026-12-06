@@ -13,6 +13,9 @@ Python 3.11+, проверено на Python 3.14. Одно окружение �
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python -m postcard.migrations --database postcard.sqlite3
+# Provision a secret token for this client; retain it securely between restarts.
+$token = .venv/Scripts/python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:POSTCARD_API_TOKENS = @{ $token = 'client-alice' } | ConvertTo-Json -Compress
 .venv/Scripts/python -m postcard.api --database postcard.sqlite3 --port 8000
 ```
 
@@ -35,7 +38,7 @@ python -m unittest discover -s tests -v
 Пример запроса в PowerShell (используйте `curl.exe`):
 
 ```powershell
-curl.exe -i -H "Idempotency-Key: example_key" -F "image=@photo.png" -F 'operations=[{"operation":"filter","params":{"name":"grayscale"}}]' http://127.0.0.1:8000/jobs
+curl.exe -i -H "Authorization: Bearer $token" -H "Idempotency-Key: example_key" -F "image=@photo.png" -F 'operations=[{"operation":"filter","params":{"name":"grayscale"}}]' http://127.0.0.1:8000/jobs
 ```
 
 Ответ 202 содержит id и Location. Затем `GET /jobs/{id}` и `GET /jobs/{id}/result`.
@@ -46,8 +49,19 @@ Multipart требует Content-Length; chunked upload не поддержив�
 `GET /health` проверяет доступность БД; `GET /openapi.json` отдаёт контракт.
 
 Все HTTP-ошибки имеют `{code,message,details}`, без SQL и трасс в ответе.
-Аккаунтов нет: случайный id — секрет доступа. Любой узнавший id может прочитать Job;
-изоляции по владельцу сервис не обещает. Списка заданий и публичных административных переходов нет.
+Все `/jobs` требуют `Authorization: Bearer <token>`, включая создание, статус, результат и отмену.
+Оператор задаёт `POSTCARD_API_TOKENS` как JSON-объект «секретный токен → стабильный id владельца».
+Проверка токена и прав вынесена в `postcard/auth.py`: API вызывает её перед доступом к Job.
+Объект аутентификации хранит только SHA-256 отпечатки токенов; исходные токены остаются в конфигурации окружения.
+Токены: 32–128 символов A–Z/a–z/0–9/`_`/`-`; генерировать через `secrets.token_urlsafe(32)`.
+При отсутствии конфигурации доступ закрыт (401). Неизвестный/отсутствующий токен — 401;
+чужой, отсутствующий или некорректный id — одинаковый 404. Владельца нельзя выбрать заголовком клиента.
+Тот же Bearer нужен для последующих GET и POST cancel. Ключи идемпотентности изолированы по владельцу.
+Владелец сохраняется атомарно вместе с Job в SQLite snapshot; задачи без владельца из старой БД
+через API недоступны. Старые глобальные ключи идемпотентности не переиспользуются.
+При ротации токена сохранять id владельца; для отзыва удалить токен и перезапустить сервис.
+Не коммитить реальные токены. За пределами localhost использовать HTTPS на reverse proxy.
+Публичны только health и OpenAPI; списка заданий и административных переходов нет.
 
 Хранилище и проверки: [описание](docs/p4-storage.md).
 Материалы отчёта и Н40–Н49 добавляются третьим PR в docs/p4-report.md.
@@ -125,7 +139,7 @@ Multipart требует Content-Length; chunked upload не поддержив�
   как необязательное дополнение и на ядро не влияет.
 - Генерация и нейросетевая стилизация изображений: обработка детерминированная.
 - Печать и физическая отправка открыток, платежи.
-- Аккаунты, регистрация и авторизация пользователей.
+- Самостоятельная регистрация и UI аккаунтов (API использует выданные оператором Bearer-токены и проверяет владельца Job).
 - Ограничение частоты запросов и квоты (rate limiting) в первой версии.
 - Долгое хранение фотографий: срок ограничен (см. «Где хранятся фотографии»).
 

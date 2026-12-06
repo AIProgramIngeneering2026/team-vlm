@@ -40,7 +40,8 @@ class APIHarness(unittest.TestCase):
         self.start()
 
     def start(self, worker=True):
-        self.app = Application(self.database, start_worker=worker)
+        self.app = Application(self.database, start_worker=worker,
+                               auth_tokens={'a' * 32: 'alice', 'b' * 32: 'bob'})
         self.server = Server(('127.0.0.1', 0), self.app)
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01})
         self.thread.start()
@@ -58,7 +59,9 @@ class APIHarness(unittest.TestCase):
     def request(self, method, path, body=None, headers=None):
         connection = HTTPConnection(*self.server.server_address, timeout=5)
         try:
-            connection.request(method, path, body=body, headers=headers or {})
+            headers = dict(headers or {})
+            headers.setdefault('Authorization', 'Bearer ' + 'a' * 32)
+            connection.request(method, path, body=body, headers=headers)
             response = connection.getresponse()
             data = response.read()
             if response.getheader('Content-Type') == 'application/json':

@@ -36,6 +36,33 @@
               }
             }
           },
+          "401": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "404": {
             "description": "Response",
             "content": {
@@ -328,7 +355,7 @@
           }
         },
         "summary": "Create or replay a background Job",
-        "description": "First request: 202 + Location. Replay: 200 + Idempotent-Replayed: true, current Job. Key TTL: 24 hours. Conflict: 409. JPEG/PNG <=10 MiB, <=25 megapixels; operations JSON <=16 KiB, 1..10 items. Content-Length required; chunked upload unsupported. Receive deadline: 30s. No authentication; knowledge of a random Job id grants access.",
+        "description": "First request: 202 + Location. Replay: 200 + Idempotent-Replayed: true, current Job. Key TTL: 24 hours. Conflict: 409. JPEG/PNG <=10 MiB, <=25 megapixels; operations JSON <=16 KiB, 1..10 items. Content-Length required; chunked upload unsupported. Receive deadline: 30s. Bearer authentication required. Idempotency keys are scoped to owner. Foreign and missing Job ids return the same 404.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -436,13 +463,45 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/jobs/{jobId}": {
       "get": {
         "responses": {
           "400": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
             "description": "Response",
             "content": {
               "application/json": {
@@ -749,7 +808,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       },
       "parameters": [
         {
@@ -767,6 +831,33 @@
       "get": {
         "responses": {
           "400": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
             "description": "Response",
             "content": {
               "application/json": {
@@ -1074,7 +1165,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       },
       "parameters": [
         {
@@ -1092,6 +1188,33 @@
       "post": {
         "responses": {
           "400": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
             "description": "Response",
             "content": {
               "application/json": {
@@ -1398,7 +1521,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       },
       "parameters": [
         {
@@ -1416,6 +1544,33 @@
       "get": {
         "responses": {
           "400": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
             "description": "Response",
             "content": {
               "application/json": {
@@ -1753,6 +1908,12 @@
     }
   },
   "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
     "schemas": {
       "Job": {
         "type": "object",

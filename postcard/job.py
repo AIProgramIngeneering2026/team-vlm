@@ -9,8 +9,9 @@ class Job:
     Terminal states have no outgoing transitions. No retry or rerun exists.
     Payload snapshots prevent callers from changing a validated plan.
     """
-    def __init__(self, job_id, image, operations):
+    def __init__(self, job_id, image, operations, owner_id=None):
         self.id = job_id
+        self.owner_id = owner_id
         self.image = image
         self._operations = deepcopy(operations)
         self._status = 'created'
@@ -93,3 +94,22 @@ class Job:
             self._require('running', 'restart')
             self._error = {'code': 'interrupted', 'message': 'Worker lost on server restart', 'details': {}}
             self._status = 'failed'
+
+    def snapshot(self):
+        """Persistence DTO; images are encoded separately by the storage adapter."""
+        with self._lock:
+            return deepcopy({'id': self.id, 'owner_id': self.owner_id, 'operations': self._operations,
+                             'status': self._status, 'cancel_requested': self._cancel_requested,
+                             'error': self._error,
+                             'warnings': [vars(warning) for warning in self._warnings]})
+
+    @classmethod
+    def restore(cls, snapshot, image, result=None):
+        from .contracts import Warning
+        job = cls(snapshot['id'], image, snapshot['operations'], snapshot.get('owner_id'))
+        job._status = snapshot['status']
+        job._cancel_requested = snapshot['cancel_requested']
+        job._error = deepcopy(snapshot['error'])
+        job._warnings = tuple(Warning(**warning) for warning in snapshot['warnings'])
+        job._result = result
+        return job

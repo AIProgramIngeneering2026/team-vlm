@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import uuid4
 from PIL import Image as PILImage, UnidentifiedImageError
 from .api_contract import ID_PATTERN, KEY_PATTERN, MAX_FILE, MAX_OPERATIONS_BYTES, MAX_PIXELS, contract
+from .auth import BearerAuth, require_owner, scoped_key
 from .contracts import Image, ToolContext
 from .durable_dispatcher import DurableDispatcher
 from .errors import DomainError, InvalidParams, InvalidTransition
@@ -42,7 +43,8 @@ def job_json(job):
 
 
 class Application:
-    def __init__(self, database, start_worker=True):
+    def __init__(self, database, start_worker=True, auth_tokens=None):
+        self.auth = BearerAuth(auth_tokens)
         self.repository = SQLiteJobRepository(database)
         registry = Registry()
         registry.register(FrameTool())
@@ -78,7 +80,9 @@ class Application:
             self.worker.join()
             self.worker = None
 
-    def create(self, key, image_bytes, raw_operations):
+    def create(self, key, image_bytes, raw_operations, owner_id):
+        # Scope replay/conflict to the authenticated owner, never a caller header.
+        key = scoped_key(owner_id, key)
         try:
             operations = json.loads(raw_operations, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
         except (ValueError, UnicodeError):
@@ -88,6 +92,7 @@ class Application:
         fingerprint = hashlib.sha256(len(image_bytes).to_bytes(8, 'big') + image_bytes + canonical).hexdigest()
         replay = self.repository.replay(key, fingerprint)
         if replay is not None:
+            require_owner(replay, owner_id)
             return replay, False
         try:
             with warnings.catch_warnings():
@@ -112,8 +117,9 @@ class Application:
                 raise InvalidParams('operations', 'Unknown operation fields')
             plan.append({'name': operation.get('operation'), 'params': operation.get('params', {})})
         self.dispatcher.validate_plan(plan)
-        candidate = Job('j_' + uuid4().hex, image, plan)
+        candidate = Job('j_' + uuid4().hex, image, plan, owner_id=owner_id)
         job, created = self.repository.create_once(candidate, key, fingerprint)
+        require_owner(job, owner_id)
         if created:
             self.pending.put(job.id)
         return job, created
@@ -201,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
                 connection.close()
             return self._send(200, {'status': 'ok', 'checks': {'database': 'ok', 'storage': 'ok'}})
         if path == '/jobs' and self.command == 'POST':
-            job, created = app.create(*self._multipart())
+            job, created = app.create(*self._multipart(), owner_id=self.owner_id)
             return self._send(202 if created else 200, job_json(job), headers=(
                 {'Location': '/jobs/' + job.id} if created else {'Idempotent-Replayed': 'true'}))
         match = re.fullmatch(r'/jobs/([^/]+)(/result|/cancel)?', path)
@@ -213,6 +219,7 @@ class Handler(BaseHTTPRequestHandler):
             if not re.fullmatch(ID_PATTERN, job_id):
                 raise KeyError(job_id)
             job = app.repository.get(job_id)
+            require_owner(job, self.owner_id)
             if suffix == '/cancel':
                 job = app.repository.mutate(job_id, lambda current: current.cancel())
             elif suffix == '/result':
@@ -232,6 +239,11 @@ class Handler(BaseHTTPRequestHandler):
         supplied = self.headers.get('X-Correlation-ID', '')
         self.correlation = supplied if re.fullmatch(r'[A-Za-z0-9_-]{1,128}', supplied) else uuid4().hex
         try:
+            if self.path.split('?', 1)[0].split('/')[1:2] == ['jobs']:
+                self.owner_id = self.server.app.auth.authenticate(self.headers)
+                if self.owner_id is None:
+                    return self._send(401, {'code': 'unauthorized', 'message': 'Valid bearer token required',
+                                            'details': {}}, headers={'WWW-Authenticate': 'Bearer'})
             return self._route()
         except APIError as error:
             status, code, message, details = error.status, error.code, error.message, error.details
