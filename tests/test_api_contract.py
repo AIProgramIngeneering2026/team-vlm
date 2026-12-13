@@ -33,7 +33,7 @@ class ContractTests(APIHarness):
         for operations in ([], [{'operation': 'frame', 'params': {'width': -1}}],
                            [{'operation': 'frame', 'params': {'width': True}}],
                            [{'operation': 'filter', 'params': {'name': 'bad'}}],
-                           [{'operation': 'stamp'}], [{'operation': 'frame', 'status': 'done'}]):
+                           [{'operation': 'stamp', 'params': {'style': 'bad'}}], [{'operation': 'frame', 'status': 'done'}]):
             with self.subTest(operations=operations):
                 self.assertFalse(validator.is_valid(operations))
                 self.assertEqual(self.create(operations=operations)[0], 422)
