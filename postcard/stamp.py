@@ -32,10 +32,41 @@ class StampAdapter:
             return response.status, response.headers, response.read(262145)
 
     def fetch(self):
-        status, headers, body = self._request(self.attempt_timeout)
-        if status != 200 or headers.get_content_type() != 'image/png':
-            raise ToolExecutionError('external_contract', 'Expected HTTP 200 image/png')
-        return self.decode(body)
+        deadline = time.monotonic() + self.total_timeout
+        for attempt in range(self.attempts):
+            budget = min(self.attempt_timeout, deadline - time.monotonic())
+            if budget <= 0:
+                break
+            result = queue.Queue(maxsize=1)
+            def request(output=result, timeout=budget):
+                try:
+                    output.put((True, self._request(timeout)))
+                except Exception as error:
+                    output.put((False, error))
+            # Bound caller latency even during DNS or a trickling response. A timed
+            # out attempt is never retried; its socket has its own idle timeout.
+            threading.Thread(target=request, daemon=True).start()
+            try:
+                ok, value = result.get(timeout=budget)
+            except queue.Empty:
+                break
+            if not ok:
+                if isinstance(value, (TimeoutError, URLError, OSError)):
+                    if isinstance(value, TimeoutError) or isinstance(getattr(value, 'reason', None), TimeoutError):
+                        break
+                    if attempt + 1 < self.attempts:
+                        continue
+                    raise ToolExecutionError('external_unavailable', 'Stamp provider unavailable') from None
+                raise ToolExecutionError('external_contract', 'Invalid stamp response') from None
+            status, headers, body = value
+            if status in (502, 503, 504):
+                if attempt + 1 < self.attempts:
+                    continue
+                raise ToolExecutionError('external_unavailable', 'Stamp provider unavailable')
+            if status != 200 or headers.get_content_type() != 'image/png':
+                raise ToolExecutionError('external_contract', 'Expected HTTP 200 image/png')
+            return self.decode(body)
+        raise ToolExecutionError('external_timeout', 'Stamp download deadline exceeded')
 
     @staticmethod
     def decode(body):
