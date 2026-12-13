@@ -3,3 +3,8 @@ __pycache__/
 *.pyc
 data/
 *.sqlite3
+*.pyo
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
