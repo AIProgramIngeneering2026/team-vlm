@@ -19,7 +19,8 @@ OPERATIONS_SCHEMA = {'type': 'array', 'minItems': 1, 'maxItems': 10, 'items': {'
     obj({'operation': {'const': 'frame'}, 'params': obj({
         'style': {'enum': ['thin', 'classic']}, 'width': {'type': 'integer', 'minimum': 1, 'maximum': 15},
         'color': {'type': 'string', 'pattern': '^#[0-9A-Fa-f]{6}$'}}, [])}, ['operation']),
-    obj({'operation': {'const': 'filter'}, 'params': obj({'name': {'enum': ['sepia', 'grayscale']}})})
+    obj({'operation': {'const': 'filter'}, 'params': obj({'name': {'enum': ['sepia', 'grayscale']}})}),
+    obj({'operation': {'const': 'stamp'}, 'params': obj({})}, ['operation'])
 ]}}
 TIME = {'type': ['string', 'null'], 'format': 'date-time'}
 JOB_SCHEMA = obj({'id': {'type': 'string', 'pattern': ID_PATTERN},
@@ -66,7 +67,7 @@ def contract():
             paths[path]['parameters'] = [{'name': 'jobId', 'in': 'path', 'required': True,
                                           'schema': {'type': 'string', 'pattern': ID_PATTERN}}]
     return {'openapi': '3.1.0', 'info': {'title': 'Postcard Service API', 'version': '0.4.0',
-            'description': 'p4 implements frame/filter. Other planned tools remain deferred. '
+            'description': 'Implements frame/filter and external 16x16 PNG stamp (empty params). Other tools remain deferred. '
                            'PNG inputs/results are persisted as SQLite BLOBs for atomic publication.'},
             'paths': paths, 'components': {
                 'securitySchemes': {'bearerAuth': {'type': 'http', 'scheme': 'bearer'}},
@@ -78,7 +79,7 @@ def write_contract():
     directory = Path(__file__).resolve().parent.parent / 'docs' / 'api'
     # JSON is also valid YAML: keep the established .yaml link working.
     (directory / 'openapi.yaml').write_text(text, encoding='utf-8', newline='\n')
-    (directory / 'openapi.json').write_text(text, encoding='utf-8', newline='\r\n')
+    (directory / 'openapi.json').write_text(text, encoding='utf-8', newline='\n')
 
 
 if __name__ == '__main__':

@@ -3,7 +3,7 @@
   "info": {
     "title": "Postcard Service API",
     "version": "0.4.0",
-    "description": "p4 implements frame/filter. Other planned tools remain deferred. PNG inputs/results are persisted as SQLite BLOBs for atomic publication."
+    "description": "Implements frame/filter and external 16x16 PNG stamp (empty params). Other tools remain deferred. PNG inputs/results are persisted as SQLite BLOBs for atomic publication."
   },
   "paths": {
     "/jobs": {
@@ -443,6 +443,24 @@
                           "required": [
                             "operation",
                             "params"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "operation": {
+                              "const": "stamp"
+                            },
+                            "params": {
+                              "type": "object",
+                              "properties": {},
+                              "required": [],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "operation"
                           ],
                           "additionalProperties": false
                         }
@@ -1996,6 +2014,24 @@
                   "required": [
                     "operation",
                     "params"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "operation": {
+                      "const": "stamp"
+                    },
+                    "params": {
+                      "type": "object",
+                      "properties": {},
+                      "required": [],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "operation"
                   ],
                   "additionalProperties": false
                 }
