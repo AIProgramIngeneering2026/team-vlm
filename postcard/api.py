@@ -26,6 +26,7 @@ from .job import Job
 from .registry import Registry
 from .sqlite_repository import SQLiteJobRepository, encode
 from .tools import FrameTool, FilterTool
+from .stamp import StampTool
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ class Application:
         registry = Registry()
         registry.register(FrameTool())
         registry.register(FilterTool())
+        registry.register(StampTool())
         self.dispatcher = DurableDispatcher(registry, self.repository, ToolContext(None, None, datetime.now(timezone.utc)))
         self.dispatcher.recover_after_restart()  # Migrations must already have been run.
         self.pending = queue.Queue()
