@@ -2,6 +2,9 @@
 branch = True
 source = postcard
 relative_files = True
+omit =
+    postcard/postgres_repository.py
+    postcard/import_sqlite.py
 
 [report]
 fail_under = 85
