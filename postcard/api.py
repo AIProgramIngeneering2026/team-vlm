@@ -47,7 +47,11 @@ def job_json(job):
 class Application:
     def __init__(self, database, start_worker=True, auth_tokens=None):
         self.auth = BearerAuth(auth_tokens)
-        self.repository = SQLiteJobRepository(database)
+        if str(database).startswith(('postgresql://', 'postgres://')):
+            from .postgres_repository import PostgresJobRepository
+            self.repository = PostgresJobRepository(database)
+        else:
+            self.repository = SQLiteJobRepository(database)
         registry = Registry()
         registry.register(FrameTool())
         registry.register(FilterTool())
@@ -206,12 +210,17 @@ class Handler(BaseHTTPRequestHandler):
         app = self.server.app
         if path == '/openapi.json' and self.command == 'GET':
             return self._send(200, contract())
-        if path == '/health' and self.command == 'GET':
-            connection = app.repository.connect()
+        if path == '/health/live' and self.command == 'GET':
+            return self._send(200, {'status': 'alive'})
+        if path in ('/health', '/health/ready') and self.command == 'GET':
             try:
-                connection.execute('SELECT id FROM jobs LIMIT 1').fetchone()
-            finally:
-                connection.close()
+                connection = app.repository.connect()
+                try:
+                    connection.execute('SELECT id FROM jobs LIMIT 1').fetchone()
+                finally:
+                    connection.close()
+            except Exception:
+                return self._send(503, {'status': 'not_ready', 'checks': {'database': 'unavailable'}})
             return self._send(200, {'status': 'ok', 'checks': {'database': 'ok', 'storage': 'ok'}})
         if path == '/jobs' and self.command == 'POST':
             job, created = app.create(*self._multipart(), owner_id=self.owner_id)
