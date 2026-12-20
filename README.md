@@ -2,8 +2,7 @@
 
 ## Локальный запуск
 ```sh
-git clone https://github.com/AIProgramIngeneering2026/team-vlm.git p7-clean
-cd p7-clean
+git clone https://github.com/AIProgramIngeneering2026/team-vlm.git
 docker compose up --build -d --wait
 curl -i http://localhost:8000/health/ready
 docker compose exec app python -m unittest discover -s tests -v
