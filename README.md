@@ -1,5 +1,15 @@
 # Postcard Service
 
+## Локальный запуск
+```sh
+git clone https://github.com/AIProgramIngeneering2026/team-vlm.git p7-clean
+cd p7-clean
+docker compose up --build -d --wait
+curl -i http://localhost:8000/health/ready
+docker compose exec app python -m unittest discover -s tests -v
+docker compose down
+```
+
 ## Практика 7.1–7.2: журналирование
 
 JSON-события запросов и Job, передача correlation ID в worker и проверка отсутствия
