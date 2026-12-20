@@ -5,6 +5,9 @@ from pathlib import Path
 
 
 def migrate(database):
+    if str(database).startswith(('postgresql://', 'postgres://')):
+        from .postgres_repository import migrate as pg_migrate
+        return pg_migrate(database)
     connection = sqlite3.connect(database, timeout=30, isolation_level=None)
     try:
         connection.execute('BEGIN IMMEDIATE')
