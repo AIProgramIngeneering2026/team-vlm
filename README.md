@@ -1,5 +1,11 @@
 # Postcard Service
 
+## Практика 7.1–7.2: журналирование
+
+JSON-события запросов и Job, передача correlation ID в worker и проверка отсутствия
+секретов описаны в [docs/p7-observability.md](docs/p7-observability.md).
+Проверка: `python -m unittest discover -s tests -p "test_p7_events.py" -v`.
+
 ## Практика 6: внешняя PNG-марка
 
 Операция `stamp`, параметры `{}`: загрузить PNG 16×16 и вставить справа сверху.
