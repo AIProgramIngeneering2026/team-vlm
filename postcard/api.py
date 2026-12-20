@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import uuid4
 from PIL import Image as PILImage, UnidentifiedImageError
 from .api_contract import ID_PATTERN, KEY_PATTERN, MAX_FILE, MAX_OPERATIONS_BYTES, MAX_PIXELS, contract
+from .events import correlation, event, configure
 from .auth import BearerAuth, require_owner, scoped_key
 from .contracts import Image, ToolContext
 from .durable_dispatcher import DurableDispatcher
@@ -57,14 +58,16 @@ class Application:
         self.worker = None
         for job in self.repository.all():
             if job.status == 'created':
-                self.pending.put(job.id)
+                self.pending.put((job.id, correlation.get()))
         if start_worker:
             self.worker = threading.Thread(target=self._work, name='postcard-worker')
             self.worker.start()
 
     def _work(self):
         while True:
-            job_id = self.pending.get()
+            item = self.pending.get()
+            job_id, request_id = item if item is not None else (None, None)
+            token = correlation.set(request_id)
             try:
                 if job_id is None:
                     return
@@ -72,8 +75,9 @@ class Application:
             except InvalidTransition:
                 pass  # A queued Job may have been cancelled before start.
             except Exception:
-                logger.exception('Worker storage failure for %s', job_id)
+                event('worker', job_id=job_id, code='storage_failure', level='ERROR')
             finally:
+                correlation.reset(token)
                 self.pending.task_done()
 
     def close(self):
@@ -123,7 +127,7 @@ class Application:
         job, created = self.repository.create_once(candidate, key, fingerprint)
         require_owner(job, owner_id)
         if created:
-            self.pending.put(job.id)
+            self.pending.put((job.id, correlation.get()))
         return job, created
 
 
@@ -135,6 +139,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, status, body, content_type='application/json', headers=None):
         data = json.dumps(body, ensure_ascii=False).encode() if content_type == 'application/json' else body
+        event('http.completed', job_id=getattr(self, 'job_id', None), outcome=str(status))
         self.send_response(status)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(data)))
@@ -210,11 +215,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {'status': 'ok', 'checks': {'database': 'ok', 'storage': 'ok'}})
         if path == '/jobs' and self.command == 'POST':
             job, created = app.create(*self._multipart(), owner_id=self.owner_id)
+            self.job_id = job.id
             return self._send(202 if created else 200, job_json(job), headers=(
                 {'Location': '/jobs/' + job.id} if created else {'Idempotent-Replayed': 'true'}))
         match = re.fullmatch(r'/jobs/([^/]+)(/result|/cancel)?', path)
         if match:
             job_id, suffix = match.groups()
+            if re.fullmatch(ID_PATTERN, job_id):
+                self.job_id = job_id
             expected = 'POST' if suffix == '/cancel' else 'GET'
             if self.command != expected:
                 raise APIError(405, 'bad_request', 'Method not allowed')
@@ -238,8 +246,10 @@ class Handler(BaseHTTPRequestHandler):
         raise APIError(404, 'job_not_found', 'Resource not found')
 
     def _handle(self):
-        supplied = self.headers.get('X-Correlation-ID', '')
-        self.correlation = supplied if re.fullmatch(r'[A-Za-z0-9_-]{1,128}', supplied) else uuid4().hex
+        self.correlation = uuid4().hex
+        correlation.set(self.correlation)
+        self.job_id = None
+        event('http.started')
         try:
             if self.path.split('?', 1)[0].split('/')[1:2] == ['jobs']:
                 self.owner_id = self.server.app.auth.authenticate(self.headers)
@@ -257,10 +267,11 @@ class Handler(BaseHTTPRequestHandler):
         except (TimeoutError, socket.timeout):
             status, code, message, details = 408, 'request_timeout', 'Receive deadline exceeded', {}
         except sqlite3.Error:
-            logger.exception('Database failure')
+            logger.error('Database failure')
+            event('http.error', code='storage_unavailable', level='ERROR')
             status, code, message, details = 503, 'service_unavailable', 'Storage is unavailable', {}
         except Exception:
-            logger.exception('Request failed')
+            logger.error('Request failed')
             status, code, message, details = 500, 'internal_error', 'Internal service error', {}
         self._send(status, {'code': code, 'message': message, 'details': details})
 
@@ -276,6 +287,7 @@ class Server(ThreadingHTTPServer):
 
 
 def main():
+    configure()
     parser = argparse.ArgumentParser()
     parser.add_argument('--database', default='postcard.sqlite3')
     parser.add_argument('--host', default='127.0.0.1')
